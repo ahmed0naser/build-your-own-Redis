@@ -90,13 +90,15 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
       //
       else if (cmd.toLowerCase() === "rpush") {
         if (Array.isArray(store.get(args[0])?.value)) {
-          (store.get(args[0])?.value as string[]).push(args[1]);
+          for (let i = 1; i < args.length; i++) {
+            (store.get(args[0])?.value as string[]).push(args[i]);
+          }
           connection.write(
             simpleInt((store.get(args[0])?.value as string[]).length),
           );
         } else {
           store.set(args[0], {
-            value: [args[1]],
+            value: args.slice(1),
             expiresAt: null,
           });
 
