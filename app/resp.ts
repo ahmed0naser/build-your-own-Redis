@@ -46,4 +46,5 @@ export function parse(
 export const bulk = (s: string) => `$${Buffer.byteLength(s)}\r\n${s}\r\n`;
 export const nullBulkStr = () => `$-1\r\n`;
 export const simple = (s: string) => `+${s}\r\n`;
+export const simpleInt = (s: number) => `:${s}\r\n`;
 export const err = (msg: string) => `-ERR ${msg}\r\n`;

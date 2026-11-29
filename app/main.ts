@@ -1,12 +1,14 @@
 import * as net from "net";
-import { parse, bulk, simple, err, nullBulkStr } from "./resp";
+import { parse, bulk, simple, err, nullBulkStr, simpleInt } from "./resp";
 
 // You can use print statements as follows for debugging, they'll be visible when running tests.
 console.log("Logs from your program will appear here!");
-
 // Uncomment the code below to pass the first stage
-type Entry = { value: string; expiresAt: number | null };
+
+//memory storage
+type Entry = { value: string | Array<string>; expiresAt: number | null };
 const store = new Map<string, Entry>();
+//server
 const server: net.Server = net.createServer((connection: net.Socket) => {
   // Handle connection
   let buffer = Buffer.alloc(0);
@@ -81,12 +83,28 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
           } else if (res === undefined) {
             connection.write(nullBulkStr());
           } else {
-            connection.write(bulk(res.value));
+            connection.write(bulk(res.value as string));
           }
         }
       }
       //
-      else {
+      else if (cmd.toLowerCase() === "rpush") {
+        if (Array.isArray(store.get(args[0])?.value)) {
+          (store.get(args[0])?.value as string[]).push(args[1]);
+          connection.write(
+            simpleInt((store.get(args[0])?.value as string[]).length),
+          );
+        } else {
+          store.set(args[0], {
+            value: [args[1]],
+            expiresAt: null,
+          });
+
+          connection.write(
+            simpleInt((store.get(args[0])?.value as string[]).length),
+          );
+        }
+      } else {
         connection.write(err(`unknown command '${name}'`));
       }
     }
