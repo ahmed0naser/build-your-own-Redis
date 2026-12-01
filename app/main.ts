@@ -1,5 +1,14 @@
 import * as net from "net";
-import { parse, bulk, simple, err, nullBulkStr, simpleInt } from "./resp";
+import {
+  parse,
+  bulk,
+  simple,
+  err,
+  nullBulkStr,
+  simpleInt,
+  respArr,
+} from "./resp";
+import { start } from "repl";
 
 // You can use print statements as follows for debugging, they'll be visible when running tests.
 console.log("Logs from your program will appear here!");
@@ -88,7 +97,7 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
         }
       }
       //
-      else if (cmd.toLowerCase() === "rpush") {
+      else if (cmd === "rpush") {
         if (Array.isArray(store.get(args[0])?.value)) {
           for (let i = 1; i < args.length; i++) {
             (store.get(args[0])?.value as string[]).push(args[i]);
@@ -106,7 +115,28 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
             simpleInt((store.get(args[0])?.value as string[]).length),
           );
         }
-      } else {
+      } else if (cmd === "lrange") {
+        //args 0 list 1 start 2 end
+        if (typeof store.get(args[0])?.value === "string") {
+          connection.write(
+            err(
+              "WRONGTYPE Operation against a key holding the wrong kind of value",
+            ),
+          );
+        } else {
+          const elements: string[] =
+            (store.get(args[0])?.value as string[]) ?? [];
+          let start = parseInt(args[1], 10);
+          let stop = parseInt(args[2], 10);
+          start < 0 ? (start = elements.length + start) : start;
+          stop < 0 ? (stop = elements.length + stop) : stop;
+          if (start >= elements.length || start > stop) {
+            connection.write(`*0\r\n`);
+          } else connection.write(respArr(elements, start, stop));
+        }
+      }
+      //
+      else {
         connection.write(err(`unknown command '${name}'`));
       }
     }
