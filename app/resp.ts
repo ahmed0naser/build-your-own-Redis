@@ -47,16 +47,6 @@ export const bulk = (s: string) => `$${Buffer.byteLength(s)}\r\n${s}\r\n`;
 export const nullBulkStr = () => `$-1\r\n`;
 export const simple = (s: string) => `+${s}\r\n`;
 export const simpleInt = (s: number) => `:${s}\r\n`;
-export const respArr = (elements: string[], start: number, stop: number) => {
-  if (stop < 0)
-    stop * -1 > elements.length ? (stop = elements.length * -1) : stop;
-  stop >= elements.length ? (stop = elements.length - 1) : stop;
-
-  const len = stop - start + 1;
-  let res = "";
-  for (let i = start; i <= stop; i++) {
-    res += bulk(elements[i]);
-  }
-  return `*${len}\r\n${res}`;
-};
+export const respArr = (items: string[]) =>
+  `*${items.length}\r\n${items.map(bulk).join("")}`;
 export const err = (msg: string) => `-ERR ${msg}\r\n`;

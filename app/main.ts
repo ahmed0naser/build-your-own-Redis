@@ -116,23 +116,37 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
           );
         }
       } else if (cmd === "lrange") {
-        //args 0 list 1 start 2 end
-        if (typeof store.get(args[0])?.value === "string") {
+        if (args.length !== 3) {
           connection.write(
-            err(
-              "WRONGTYPE Operation against a key holding the wrong kind of value",
-            ),
+            err("wrong number of arguments for 'lrange' command"),
           );
         } else {
-          const elements: string[] =
-            (store.get(args[0])?.value as string[]) ?? [];
           let start = parseInt(args[1], 10);
           let stop = parseInt(args[2], 10);
-          start < 0 ? (start = elements.length + start) : start;
-          stop < 0 ? (stop = elements.length + stop) : stop;
-          if (start >= elements.length || start > stop) {
-            connection.write(`*0\r\n`);
-          } else connection.write(respArr(elements, start, stop));
+          const entry = store.get(args[0]);
+
+          if (Number.isNaN(start) || Number.isNaN(stop)) {
+            connection.write(err("value is not an integer or out of range"));
+          } else if (entry !== undefined && !Array.isArray(entry.value)) {
+            connection.write(
+              err(
+                "WRONGTYPE Operation against a key holding the wrong kind of value",
+              ),
+            );
+          } else {
+            const elements = (entry?.value as string[] | undefined) ?? [];
+
+            if (start < 0) start += elements.length;
+            if (stop < 0) stop += elements.length;
+            if (start < 0) start = 0;
+            if (stop >= elements.length) stop = elements.length - 1;
+
+            if (start > stop) {
+              connection.write(respArr([]));
+            } else {
+              connection.write(respArr(elements.slice(start, stop + 1)));
+            }
+          }
         }
       }
       //
