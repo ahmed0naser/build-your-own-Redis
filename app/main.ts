@@ -148,6 +148,27 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
             }
           }
         }
+      } else if (cmd === "lpush") {
+        if (args.length < 2)
+          connection.write(
+            err("wrong number of arguments for 'lrange' command"),
+          );
+        const list = store.get(args[0])?.value;
+        if (Array.isArray(list)) {
+          for (let i = 1; i < args.length; i++) {
+            list.unshift(args[i]);
+          }
+          connection.write(simpleInt(list.length));
+        } else {
+          store.set(args[0], {
+            value: args.slice(1),
+            expiresAt: null,
+          });
+
+          connection.write(
+            simpleInt((store.get(args[0])?.value as string[]).length),
+          );
+        }
       }
       //
       else {
