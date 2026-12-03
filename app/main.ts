@@ -184,7 +184,7 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
           else connection.write(simpleInt(entry?.value.length));
         }
       } else if (cmd === "lpop") {
-        if (args.length !== 1)
+        if (args.length > 2)
           connection.write(err("wrong number of arguments for 'lpop' command"));
         else {
           const entry = store.get(args[0]);
@@ -197,8 +197,15 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
               ),
             );
           else {
-            const first = entry.value.shift();
-            if (first) connection.write(bulk(first));
+            if (args[1]) {
+              let param = parseInt(args[1], 10);
+              if (param > entry.value.length) param = entry.value.length;
+              const res = entry.value.splice(0, param);
+              connection.write(respArr(res));
+            } else {
+              const first = entry.value.shift();
+              if (first) connection.write(bulk(first));
+            }
           }
         }
       }
