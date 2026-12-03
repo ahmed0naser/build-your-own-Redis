@@ -183,6 +183,24 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
             );
           else connection.write(simpleInt(entry?.value.length));
         }
+      } else if (cmd === "lpop") {
+        if (args.length !== 1)
+          connection.write(err("wrong number of arguments for 'lpop' command"));
+        else {
+          const entry = store.get(args[0]);
+          if (entry === undefined || entry.value.length === 0)
+            connection.write(nullBulkStr());
+          else if (!Array.isArray(entry?.value))
+            connection.write(
+              err(
+                "WRONGTYPE Operation against a key holding the wrong kind of value",
+              ),
+            );
+          else {
+            const first = entry.value.shift();
+            if (first) connection.write(bulk(first));
+          }
+        }
       }
       //
       else {
