@@ -151,7 +151,7 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
       } else if (cmd === "lpush") {
         if (args.length < 2)
           connection.write(
-            err("wrong number of arguments for 'lrange' command"),
+            err("wrong number of arguments for 'lpush' command"),
           );
         const list = store.get(args[0])?.value;
         if (Array.isArray(list)) {
@@ -168,6 +168,20 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
           connection.write(
             simpleInt((store.get(args[0])?.value as string[]).length),
           );
+        }
+      } else if (cmd === "llen") {
+        if (args.length !== 1)
+          connection.write(err("wrong number of arguments for 'llen' command"));
+        else {
+          const entry = store.get(args[0]);
+          if (entry === undefined) connection.write(simpleInt(0));
+          else if (!Array.isArray(entry?.value))
+            connection.write(
+              err(
+                "WRONGTYPE Operation against a key holding the wrong kind of value",
+              ),
+            );
+          else connection.write(simpleInt(entry?.value.length));
         }
       }
       //
