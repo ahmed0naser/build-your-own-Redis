@@ -7,16 +7,40 @@ import {
   nullBulkStr,
   simpleInt,
   respArr,
+  nullArr,
 } from "./resp";
 import { start } from "repl";
 
-// You can use print statements as follows for debugging, they'll be visible when running tests.
-console.log("Logs from your program will appear here!");
-// Uncomment the code below to pass the first stage
-
-//memory storage
 type Entry = { value: string | Array<string>; expiresAt: number | null };
+type Waiter = {
+  onValue: (value: string) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+const waiters = new Map<string, Waiter[]>();
 const store = new Map<string, Entry>();
+
+function removeWaiter(key: string, waiter: Waiter) {
+  const queue = waiters.get(key);
+  if (!queue) return;
+  const i = queue.indexOf(waiter);
+  if (i !== -1) queue.splice(i, 1);
+  if (queue.length === 0) waiters.delete(key);
+}
+function serveWaiters(key: string) {
+  const queue = waiters.get(key);
+  const entry = store.get(key);
+  if (!queue || !entry || !Array.isArray(entry.value)) return;
+  const list = entry.value;
+
+  while (queue.length > 0 && list.length > 0) {
+    const waiter = queue.shift()!; // oldest first
+    if (waiter.timer) clearTimeout(waiter.timer); // cancel its timeout
+    waiter.onValue(list.shift()!);
+  }
+  if (list.length === 0) store.delete(key);
+  if (queue.length === 0) waiters.delete(key);
+}
+
 //server
 const server: net.Server = net.createServer((connection: net.Socket) => {
   // Handle connection
@@ -97,23 +121,30 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
         }
       }
       //
-      else if (cmd === "rpush") {
-        if (Array.isArray(store.get(args[0])?.value)) {
-          for (let i = 1; i < args.length; i++) {
-            (store.get(args[0])?.value as string[]).push(args[i]);
-          }
+      else if (cmd === "rpush" || cmd === "lpush") {
+        if (args.length < 2) {
           connection.write(
-            simpleInt((store.get(args[0])?.value as string[]).length),
+            err(`wrong number of arguments for '${cmd}' command`),
           );
         } else {
-          store.set(args[0], {
-            value: args.slice(1),
-            expiresAt: null,
-          });
-
-          connection.write(
-            simpleInt((store.get(args[0])?.value as string[]).length),
-          );
+          const entry = store.get(args[0]);
+          if (entry !== undefined && !Array.isArray(entry.value)) {
+            connection.write(
+              err(
+                "WRONGTYPE Operation against a key holding the wrong kind of value",
+              ),
+            );
+          } else {
+            const list = (entry?.value as string[] | undefined) ?? [];
+            if (cmd === "rpush") list.push(...args.slice(1));
+            else list.unshift(...args.slice(1).reverse());
+            store.set(args[0], {
+              value: list,
+              expiresAt: entry?.expiresAt ?? null,
+            });
+            connection.write(simpleInt(list.length));
+            serveWaiters(args[0]);
+          }
         }
       } else if (cmd === "lrange") {
         if (args.length !== 3) {
@@ -147,27 +178,6 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
               connection.write(respArr(elements.slice(start, stop + 1)));
             }
           }
-        }
-      } else if (cmd === "lpush") {
-        if (args.length < 2)
-          connection.write(
-            err("wrong number of arguments for 'lpush' command"),
-          );
-        const list = store.get(args[0])?.value;
-        if (Array.isArray(list)) {
-          for (let i = 1; i < args.length; i++) {
-            list.unshift(args[i]);
-          }
-          connection.write(simpleInt(list.length));
-        } else {
-          store.set(args[0], {
-            value: args.slice(1),
-            expiresAt: null,
-          });
-
-          connection.write(
-            simpleInt((store.get(args[0])?.value as string[]).length),
-          );
         }
       } else if (cmd === "llen") {
         if (args.length !== 1)
@@ -205,6 +215,55 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
             } else {
               const first = entry.value.shift();
               if (first) connection.write(bulk(first));
+            }
+          }
+        }
+      } else if (cmd === "blpop") {
+        const timeout = parseFloat(args[1]);
+        if (args.length !== 2) {
+          connection.write(
+            err("wrong number of arguments for 'blpop' command"),
+          );
+        } else if (Number.isNaN(timeout) || timeout < 0) {
+          connection.write(err("timeout is not a number or out of range"));
+        } else {
+          const key = args[0];
+          const entry = store.get(key);
+
+          if (entry !== undefined && !Array.isArray(entry.value)) {
+            connection.write(
+              err(
+                "WRONGTYPE Operation against a key holding the wrong kind of value",
+              ),
+            );
+          } else {
+            const list = (entry?.value as string[] | undefined) ?? [];
+
+            if (list.length > 0) {
+              const first = list.shift()!;
+              if (list.length === 0) store.delete(key);
+              connection.write(respArr([key, first]));
+            } else {
+              const waiter: Waiter = {
+                timer: null,
+                onValue: (value) => connection.write(respArr([key, value])),
+              };
+
+              if (timeout > 0) {
+                waiter.timer = setTimeout(() => {
+                  removeWaiter(key, waiter);
+                  connection.write(nullArr());
+                }, timeout * 1000);
+              }
+
+              const queue = waiters.get(key) ?? [];
+              queue.push(waiter);
+              waiters.set(key, queue);
+
+              connection.once("close", () => {
+                if (waiter.timer) clearTimeout(waiter.timer);
+                removeWaiter(key, waiter);
+              });
             }
           }
         }

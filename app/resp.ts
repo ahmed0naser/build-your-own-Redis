@@ -50,3 +50,4 @@ export const simpleInt = (s: number) => `:${s}\r\n`;
 export const respArr = (items: string[]) =>
   `*${items.length}\r\n${items.map(bulk).join("")}`;
 export const err = (msg: string) => `-ERR ${msg}\r\n`;
+export const nullArr = () => `*-1\r\n`;
