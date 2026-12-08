@@ -19,6 +19,18 @@ type Waiter = {
 const waiters = new Map<string, Waiter[]>();
 const store = new Map<string, Entry>();
 
+function getLive(key: string): Entry | undefined {
+  const entry = store.get(key);
+  if (
+    entry !== undefined &&
+    entry.expiresAt !== null &&
+    entry.expiresAt <= Date.now()
+  ) {
+    store.delete(key);
+    return undefined;
+  }
+  return entry;
+}
 function removeWaiter(key: string, waiter: Waiter) {
   const queue = waiters.get(key);
   if (!queue) return;
@@ -105,15 +117,8 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
         if (args.length !== 1)
           connection.write(err("wrong number of arguments for 'get' command"));
         else {
-          const res = store.get(args[0]);
-          if (
-            res !== undefined &&
-            res.expiresAt !== null &&
-            res.expiresAt <= Date.now()
-          ) {
-            store.delete(args[0]); // expired: remove it, then treat as missing
-            connection.write(nullBulkStr());
-          } else if (res === undefined) {
+          const res = getLive(args[0]);
+          if (res === undefined) {
             connection.write(nullBulkStr());
           } else {
             connection.write(bulk(res.value as string));
@@ -267,6 +272,16 @@ const server: net.Server = net.createServer((connection: net.Socket) => {
             }
           }
         }
+      } else if (cmd === "type") {
+        if (args.length !== 1) {
+          connection.write(err("wrong number of arguments for 'type' command"));
+        }
+        const enrty = getLive(args[0]);
+
+        if (typeof enrty?.value === "string")
+          connection.write(simple("string"));
+        else if (Array.isArray(enrty?.value)) connection.write(simple("list"));
+        else connection.write(simple("none"));
       }
       //
       else {
